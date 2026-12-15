@@ -21,6 +21,5 @@ __pycache__/
 # Documentação interna
 /estrategia-app-netsapp.md
 
-# Scripts locais (não commitar em nenhum repositório)
+# Scripts locais (não commitar no repositório público)
 /push-all.sh
-/update.sh
