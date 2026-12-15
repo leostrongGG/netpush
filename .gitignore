@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+dist/
+
+# Environment
+.env
+
+# Docker volumes
+*.db
+*.sql
+login
+!ops/postgres.sql
+.env.*
+!.env.example
+*.dump
+*.dump.aes
+*.pem
+*.key
+__pycache__/
+
+# Documentação interna
+/estrategia-app-netsapp.md
+
+# Scripts locais (não commitar em nenhum repositório)
+/push-all.sh

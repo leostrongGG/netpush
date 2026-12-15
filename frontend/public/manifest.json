@@ -1,0 +1,20 @@
+{
+  "name": "Netpush - Notificações para Ticketz",
+  "short_name": "Netpush",
+  "description": "Micro-SaaS de notificações prioritárias para Ticketz via ntfy",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#16a34a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["business", "productivity"],
+  "lang": "pt-BR"
+}

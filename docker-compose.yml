@@ -1,0 +1,158 @@
+x-isolation: &isolation
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  netpush:
+    <<: *isolation
+    build: ./backend
+    container_name: netpush-backend
+    read_only: true
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 512m
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      DB_HOST: netpush-postgres
+      DB_USER: netpush_app
+      DB_NAME: ${NETPUSH_DB:-netpush_db}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      NTFY_ENCRYPTION_KEY: ${NTFY_ENCRYPTION_KEY:?Defina NTFY_ENCRYPTION_KEY}
+      NTFY_PRIORITY: urgent
+      URL_NTFY: ${URL_NTFY:?Execute python3 ops/configurar.py}
+      ENV_TOPICO_PREFIXO: ${ENV_TOPICO_PREFIXO:-netsapp}
+      PROVISION_KEY: ${PROVISION_KEY:?Execute python3 ops/configurar.py}
+      TICKETZ_URL: ${TICKETZ_URL:-http://backend:3000}
+      TICKETZ_FRONTEND_URL: ${TICKETZ_FRONTEND_URL:?Defina TICKETZ_FRONTEND_URL}
+      TICKETZ_EMAIL: ${TICKETZ_EMAIL:?Defina TICKETZ_EMAIL}
+      TICKETZ_PASSWORD: ${TICKETZ_PASSWORD:?Defina TICKETZ_PASSWORD}
+      IGNORE_GROUPS: "true"
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:?Defina SUPERADMIN_EMAIL}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:?Defina SUPERADMIN_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET}
+      NETPUSH_AUTO_SEED: "false"
+      TICKETZ_COMPANY_ID: 1
+      TICKETZ_COMPANY_NAME: Empresa
+      TICKETZ_NTFY_TOPIC: netpush-empresa
+      TICKETZ_SEED_USER_ID: 1
+      TICKETZ_SEED_USER_NAME: Admin Ticketz
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [panel, database, ticketz, delivery, provisioning]
+    ports:
+      - "127.0.0.1:3333:3333"
+
+  postgres:
+    <<: *isolation
+    image: postgres:16-alpine
+    container_name: netpush-postgres
+    environment:
+      POSTGRES_USER: netpush
+      POSTGRES_DB: ${NETPUSH_DB:-netpush_db}
+      NTFY_DB_PASSWORD: ${NTFY_DB_PASSWORD:?Execute python3 ops/configurar.py}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Defina POSTGRES_ADMIN_PASSWORD}
+      APP_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    command: ["postgres", "-c", "hba_file=/etc/netpush/pg_hba.conf"]
+    volumes:
+      - netpush-pgdata:/var/lib/postgresql/data
+      - ./ops/pg_hba.conf:/etc/netpush/pg_hba.conf:ro
+      - ./ops/postgres.sql:/docker-entrypoint-initdb.d/netpush.sql:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "netpush", "-d", "${NETPUSH_DB:-netpush_db}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  ntfy:
+    <<: *isolation
+    image: binwiederhier/ntfy:v2.38.4
+    command: ["serve"]
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    pids_limit: 128
+    environment:
+      NTFY_DATABASE_URL: &ntfy_db postgres://ntfy_app:${NTFY_DB_PASSWORD}@netpush-postgres:5432/ntfy_db?sslmode=disable
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_BASE_URL: ${URL_NTFY}
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_ENABLE_LOGIN: "true"
+      NTFY_ENABLE_SIGNUP: "false"
+      NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS: ${NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS:-}
+      VIRTUAL_HOST: ${NTFY_HOST:?Execute python3 ops/configurar.py}
+      LETSENCRYPT_HOST: ${NTFY_HOST}
+      LETSENCRYPT_EMAIL: ${EMAIL_ADDRESS:-admin@ticke.tz}
+    networks: [delivery, database, nginx-proxy]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose: ["80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  provisioner:
+    <<: *isolation
+    build: ./provisioner
+    read_only: true
+    cap_drop: [ALL]
+    pids_limit: 96
+    mem_limit: 192m
+    environment:
+      NTFY_DATABASE_URL: *ntfy_db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      PROVISION_KEY: ${PROVISION_KEY}
+    depends_on:
+      ntfy:
+        condition: service_healthy
+    networks: [provisioning, database]
+
+  frontend:
+    <<: *isolation
+    build: ./frontend
+    container_name: netpush-frontend
+    user: "nginx"
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    pids_limit: 128
+    mem_limit: 192m
+    environment:
+      VIRTUAL_PORT: 8080
+      VIRTUAL_HOST: ${NETPUSH_HOST:?Defina NETPUSH_HOST}
+      LETSENCRYPT_HOST: ${NETPUSH_HOST}
+      LETSENCRYPT_EMAIL: ${EMAIL_ADDRESS:-admin@ticke.tz}
+    depends_on: [netpush]
+    networks: [panel, nginx-proxy]
+    expose: ["8080"]
+
+networks:
+  delivery:
+    internal: true
+  provisioning:
+    internal: true
+  database:
+    internal: true
+  panel: {}
+  nginx-proxy:
+    name: ${NETPUSH_PROXY_NETWORK:-ticketz-docker-acme_nginx-proxy}
+    external: true
+  ticketz:
+    name: ${NETPUSH_TICKETZ_NETWORK:-ticketz-docker-acme_ticketz}
+    external: true
+
+volumes:
+  netpush-pgdata:
