@@ -23,3 +23,4 @@ __pycache__/
 
 # Scripts locais (não commitar em nenhum repositório)
 /push-all.sh
+/update.sh
