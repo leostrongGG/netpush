@@ -102,8 +102,20 @@ const priorities = new Map<string, number>([
   ["min", 1], ["low", 2], ["default", 3], ["high", 4], ["max", 5], ["urgent", 5]
 ]);
 
+export function defaultNtfyPriority(): number {
+  const setting = (process.env.NTFY_PRIORITY || "4").trim().toLowerCase();
+  return /^[1-5]$/.test(setting) ? Number(setting) : priorities.get(setting) ?? 4;
+}
+
+export function validNtfyPriority(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
 export async function publishNtfy(
-  destination: { managed?: boolean; companyId: number; serverUrl: string | null; topic: string; sealedToken: string | null },
+  destination: {
+    managed?: boolean; companyId: number; serverUrl: string | null; topic: string;
+    sealedToken: string | null; priority?: number | null;
+  },
   title: string,
   message: string,
   click?: string
@@ -111,8 +123,7 @@ export async function publishNtfy(
   if (destination.managed && !destination.sealedToken) return false;
   const base = destination.managed ? internalNtfy : destination.serverUrl && configuredNtfyServer(destination.serverUrl);
   if (!base || !validTopic(destination.topic)) return false;
-  const setting = (process.env.NTFY_PRIORITY || "4").trim().toLowerCase();
-  const priority = /^[1-5]$/.test(setting) ? Number(setting) : priorities.get(setting) ?? 4;
+  const priority = validNtfyPriority(destination.priority) ? destination.priority : defaultNtfyPriority();
   try {
     const headers: Record<string, string> = {};
     if (destination.sealedToken != null) {

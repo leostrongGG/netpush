@@ -1,10 +1,23 @@
 // Executado somente por testar_seguranca.py, sem DNS externo ou volumes de produção.
 const assert = require('node:assert/strict')
 const { randomUUID, createHash } = require('node:crypto')
-const { once } = require('node:events')
+const { EventEmitter, once } = require('node:events')
 const express = require('express')
 const db = require('./dist/db')
 const ntfy = require('./dist/ntfy')
+// Simula apenas o Ticketz. As publicações ao ntfy e o acesso ao banco são reais.
+const axios = require('axios')
+const adapter = axios.defaults.adapter
+axios.defaults.adapter = async config => {
+  assert.equal(config.baseURL, 'http://backend:3000')
+  assert.equal(config.url, '/auth/login')
+  return {status:200, headers:{}, data:{user:{id:1, companyId:22, profile:'admin'}, token:'fixture'}}
+}
+const ticketz = require('./dist/socket')
+axios.defaults.adapter = adapter
+const socket = new EventEmitter()
+socket.disconnect = () => {}
+require('socket.io-client').io = () => socket
 const { apiRouter } = require('./dist/api')
 
 async function main() {
@@ -140,6 +153,45 @@ async function main() {
   }
   process.env.NTFY_PRIORITY = '4'
   console.log('Prioridades normal e máxima configuradas pelo ambiente confirmadas.')
+
+  const prefs = '/users/' + a.user.id + '/notification-preferences'
+  const filters = {queues:[2], notifyOpen:true, notifyPending:true}
+  const getPriority = async user => (await api('/users/' + user.id + '/ntfy', admin)).preferences.ntfyPriority
+  assert.equal((await api('/company/ntfy', admin)).defaultPriority, 4)
+  assert.equal(await getPriority(a.user), null)
+  for (const ntfyPriority of [0, 6, 3.5, '3', false, [3], {}]) {
+    await api(prefs, admin, {...filters, ntfyPriority}, 400, 'PUT')
+  }
+  await api(prefs, otherCompany, {...filters, ntfyPriority:5}, 404, 'PUT')
+  await api(prefs, maintenance, {...filters, ntfyPriority:3}, 200, 'PUT')
+  assert.equal((await api(prefs, admin, filters, 200, 'PUT')).ntfyPriority, 3)
+  assert.equal(await getPriority(a.user), 3)
+  assert.equal(await getPriority(b.user), null)
+
+  assert.ok(await ticketz.configureTicketz(company.id, 22, {email:'test@example.test', password:randomUUID()}))
+  socket.emit('ready')
+  const [onMessage] = socket.listeners('company-22-appMessage')
+  const send = async status => {
+    const ticket = {id:123, uuid:randomUUID(), companyId:22, status, queueId:2, userId:status === 'open' ? 1 : null}
+    const message = {id:randomUUID(), ticketId:ticket.id, body:randomUUID()}
+    await onMessage({action:'create', ticket, message})
+    return message.body
+  }
+  const deliveredPriority = async (account, body) => {
+    const cached = (await (await read(account, account.topic)).text()).trim().split('\n').map(line => JSON.parse(line))
+    return cached.find(item => item.message?.includes(body))?.priority
+  }
+  const pendingBody = await send('pending')
+  assert.equal(await deliveredPriority(a.local, pendingBody), 3)
+  assert.equal(await deliveredPriority(b.local, pendingBody), 4)
+  process.env.NTFY_PRIORITY = 'low'
+  assert.equal((await api('/company/ntfy', admin)).defaultPriority, 2)
+  assert.equal(await deliveredPriority(a.local, await send('open')), 3)
+  await api(prefs, admin, {...filters, ntfyPriority:null}, 200, 'PUT')
+  assert.equal(await getPriority(a.user), null)
+  assert.equal(await deliveredPriority(a.local, await send('open')), 2)
+  ticketz.disconnectCompanyTicketz(22)
+  console.log('Prioridade por destinatário, isolamento, compatibilidade e restauração do padrão confirmados.')
   const rotated = await api(local, admin, {action:'rotate', previous:topic})
   assert.notEqual(rotated.topic, topic)
   assert.ok([401,403].includes((await read(a.local)).status))

@@ -129,6 +129,7 @@ def collect(networks):
         "TICKETZ_EMAIL": quote_env(ticketz_user),
         "TICKETZ_PASSWORD": quote_env(ticketz_password),
         "URL_NTFY": "https://" + ntfy_host,
+        "NTFY_PRIORITY": "4",
         "ENV_TOPICO_PREFIXO": prefix,
         "NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS": exempt
     }

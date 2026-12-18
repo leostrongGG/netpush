@@ -241,14 +241,17 @@ do tópico quando recebe mensagens de prioridade 5.
 [Manual do ntfy](https://docs.ntfy.sh/config/#ios-instant-notifications) e
 [documentação da Apple](https://developer.apple.com/documentation/usernotifications/unauthorizationoptions/criticalalert).
 
-Para alterar a prioridade global das novas notificações, configure
+Para alterar a prioridade padrão das novas notificações, configure
 `NTFY_PRIORITY` no `.env` do Netpush. Aceita números de 1 a 5 e os
 nomes `min`, `low`, `default`, `high`, `max` e `urgent`.
 O valor vazio ou inválido usa 4. Para alertas sonoros convencionais,
 experimente 3. A prioridade 4 é alta e 5 é a máxima, que pode gerar
 alertas críticos no iOS. O comportamento do som depende do app e
-das configurações do aparelho. Recrie apenas o backend para aplicar a
-alteração com `docker compose up -d --no-deps --build netpush`.
+das configurações do aparelho. Depois da atualização do projeto, alterações
+no `.env` exigem recriar apenas o backend com `docker compose up -d --no-deps netpush`.
+O painel permite definir a **Prioridade do tópico** para cada usuário ou
+restaurar o **Padrão da instalação**. A escolha individual tem precedência
+sobre o ambiente e vale a partir da próxima publicação.
 O ntfy continua enviando pedidos de consulta ao upstream para publicações
 de qualquer prioridade. [Prioridades do ntfy](https://docs.ntfy.sh/publish/#message-priority).
 
@@ -367,7 +370,7 @@ notificação quando receber o sinal. Evite desativar o cache.
 
 O teste automatizado `python3 ops/testar_seguranca.py` usa um upstream
 simulado na rede interna, com dados fictícios. Ele verifica as prioridades
-configuráveis 3, 4 e 5,
+por usuário em eventos simulados de tickets abertos e pendentes, retorno ao padrão,
 cache acessível pelo leitor autorizado, corpo vazio do poll request, hash
 do tópico, ID e ausência de credenciais locais no encaminhamento.
 

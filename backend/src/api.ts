@@ -7,7 +7,7 @@ import jwt from "jsonwebtoken";
 import { Router, Request, Response, NextFunction } from "express";
 import { getCompanyByToken, getPool, getUsersByCompany, tokenDigest } from "./db";
 
-import { anonymousRead, configuredNtfyServer, sealPublisherToken, userNtfyTopic } from "./ntfy";
+import { anonymousRead, configuredNtfyServer, defaultNtfyPriority, sealPublisherToken, userNtfyTopic, validNtfyPriority } from "./ntfy";
 export const apiRouter = Router();
 const sessionSecret = process.env.JWT_SECRET || "";
 const panelEmail = (process.env.SUPERADMIN_EMAIL || "").trim().toLowerCase();
@@ -621,6 +621,7 @@ apiRouter.post("/users/:userId/tokens", authMiddleware, async (req: Request, res
 });
 
 function notificationPreferences(user: {
+  ntfy_priority: number | null;
   queues: number[] | null;
   notify_pending: boolean | null;
   notify_open: boolean | null;
@@ -629,6 +630,7 @@ function notificationPreferences(user: {
 }) {
   return {
     queues: user.queues ?? [],
+    ntfyPriority: user.ntfy_priority,
     notifyPending: user.notify_pending === true,
     notifyOpen: user.notify_open === true,
     isAdmin: user.is_admin === true,
@@ -675,6 +677,7 @@ apiRouter.put("/company/webhook", authMiddleware, async (req, res) => {
 apiRouter.get("/company/ntfy", authMiddleware, (req, res) => {
   const company = (req as any).company;
   res.json({
+    defaultPriority: defaultNtfyPriority(),
     serverUrl: company.ntfy_server_url, hasToken: company.ntfy_publisher_ciphertext != null,
     managed: company.managed, localUrl: publicNtfy, publisherReady: !!company.local_publisher
   });
@@ -806,7 +809,10 @@ apiRouter.put("/users/:userId/notification-preferences", authMiddleware, async (
   if (!Number.isInteger(userId) || userId < 1 || userId > 2147483647) {
     return res.status(400).json({ error: "Usuário inválido." });
   }
-  const { queues, notifyPending, notifyOpen, isAdmin, notifyWithoutQueue } = req.body ?? {};
+  const { queues, notifyPending, notifyOpen, isAdmin, notifyWithoutQueue, ntfyPriority } = req.body ?? {};
+  if (ntfyPriority != null && !validNtfyPriority(ntfyPriority)) {
+    return res.status(400).json({ error: "Escolha o padrão da instalação ou uma prioridade inteira de 1 a 5." });
+  }
   if (!Array.isArray(queues) || queues.length > 500 ||
       !queues.every(id => Number.isInteger(id) && id > 0 && id <= 2147483647) ||
       typeof notifyPending !== "boolean" || typeof notifyOpen !== "boolean" ||
@@ -819,10 +825,12 @@ apiRouter.put("/users/:userId/notification-preferences", authMiddleware, async (
     const result = await getPool().query(
       `UPDATE users SET queues = $1, notify_pending = $2, notify_open = $3,
          is_admin = COALESCE($6, is_admin, false),
-         notify_without_queue = COALESCE($6, is_admin, false) AND COALESCE($7, notify_without_queue)
+         notify_without_queue = COALESCE($6, is_admin, false) AND COALESCE($7, notify_without_queue),
+         ntfy_priority = CASE WHEN $8 THEN $9::smallint ELSE ntfy_priority END
        WHERE id = $4 AND company_id = $5
-       RETURNING queues, notify_pending, notify_open, is_admin, notify_without_queue`,
-      [[...new Set(queues)], notifyPending, notifyOpen, userId, company.id, isAdmin ?? null, notifyWithoutQueue ?? null]
+       RETURNING queues, notify_pending, notify_open, is_admin, notify_without_queue, ntfy_priority`,
+      [[...new Set(queues)], notifyPending, notifyOpen, userId, company.id, isAdmin ?? null, notifyWithoutQueue ?? null,
+       ntfyPriority !== undefined, ntfyPriority ?? null]
     );
     if (!result.rows[0]) return res.status(404).json({ error: "Usuário não encontrado." });
     res.json(notificationPreferences(result.rows[0]));

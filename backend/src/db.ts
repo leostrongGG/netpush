@@ -66,6 +66,7 @@ export async function initDb() {
   `);
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS ntfy_topic TEXT,
+      ADD COLUMN IF NOT EXISTS ntfy_priority SMALLINT CHECK (ntfy_priority BETWEEN 1 AND 5),
       ADD COLUMN IF NOT EXISTS local_topic TEXT,
       ADD COLUMN IF NOT EXISTS pending_topic TEXT,
       ADD COLUMN IF NOT EXISTS notify_without_queue BOOLEAN NOT NULL DEFAULT FALSE

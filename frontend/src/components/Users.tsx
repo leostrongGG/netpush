@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import ManagedAccount, { type LocalAccount } from './ManagedAccount'
 
 type Server = {
+  defaultPriority: number
   serverUrl: string | null
   hasToken: boolean
   localUrl: string | null
@@ -13,6 +14,7 @@ type Server = {
 }
 type User = { id: number; name: string | null }
 type Preferences = {
+  ntfyPriority: number | null
   queues: number[]
   notifyPending: boolean
   notifyOpen: boolean
@@ -25,6 +27,8 @@ type Settings = {
   custom: boolean
   preferences: Preferences
 }
+
+const priorityNames = ['Mínima', 'Baixa', 'Normal', 'Alta', 'Máxima']
 
 export default function Users({ maintenance, onReturn }: {
   maintenance?: { token: string; name: string }
@@ -49,6 +53,8 @@ export default function Users({ maintenance, onReturn }: {
   const [allowAnonymous, setAllowAnonymous] = useState(false)
   const [topic, setTopic] = useState('')
   const [queueIds, setQueueIds] = useState('')
+  const [defaultPriority, setDefaultPriority] = useState<number | null>(null)
+  const [ntfyPriority, setNtfyPriority] = useState<number | null>(null)
   const [notifyPending, setNotifyPending] = useState(true)
   const [notifyOpen, setNotifyOpen] = useState(true)
   const [recipientIsAdmin, setRecipientIsAdmin] = useState(false)
@@ -103,6 +109,7 @@ export default function Users({ maintenance, onReturn }: {
   }
 
   function showPreferences(data: Preferences) {
+    setNtfyPriority(data.ntfyPriority ?? null)
     setQueueIds(data.queues.join(', '))
     setNotifyPending(data.notifyPending)
     setNotifyOpen(data.notifyOpen)
@@ -117,7 +124,7 @@ export default function Users({ maintenance, onReturn }: {
         throw new Error('Informe IDs de filas separados por vírgulas.')
       }
       const data = await request<Preferences>('/users/' + userId + '/notification-preferences', {
-        queues: ids.map(Number), notifyPending, notifyOpen,
+        queues: ids.map(Number), notifyPending, notifyOpen, ntfyPriority,
         isAdmin: recipientIsAdmin, notifyWithoutQueue: recipientIsAdmin && notifyWithoutQueue
       })
       showPreferences(data)
@@ -185,6 +192,7 @@ export default function Users({ maintenance, onReturn }: {
       request<{ users: User[] }>('/users')
     ])
     setServerUrl(company.serverUrl ?? '')
+    setDefaultPriority(company.defaultPriority)
     setSavedServerUrl(company.serverUrl)
     setHasToken(company.hasToken)
     setManaged(company.managed)
@@ -423,7 +431,7 @@ export default function Users({ maintenance, onReturn }: {
                     if (managed) {
                       setUserId(String(user.id))
                       const preferences = {
-                        queues: [], notifyPending: true, notifyOpen: true,
+                        queues: [], notifyPending: true, notifyOpen: true, ntfyPriority: null,
                         isAdmin: ticketzAdmin, notifyWithoutQueue: false
                       }
                       showPreferences(preferences)
@@ -605,10 +613,33 @@ export default function Users({ maintenance, onReturn }: {
                 {/* Notification Preferences */}
                 <div className="card">
                   <div className="card-header">
-                    <h2 className="card-title">Quais Mensagens Notificar</h2>
+                    <h2 className="card-title">Preferências de notificação</h2>
                   </div>
                   <div className="card-body">
                     <form onSubmit={event => { event.preventDefault(); savePreferences() }}>
+                      {defaultPriority != null && (
+                        <div className="form-group">
+                          <label htmlFor="ntfy-priority" className="form-label">Prioridade do tópico</label>
+                          <select
+                            id="ntfy-priority"
+                            className="form-input"
+                            aria-describedby="ntfy-priority-help"
+                            value={ntfyPriority ?? ''}
+                            disabled={busy}
+                            onChange={event => setNtfyPriority(event.target.value ? Number(event.target.value) : null)}
+                          >
+                            <option value="">Padrão da instalação ({defaultPriority} · {priorityNames[defaultPriority - 1]})</option>
+                            {priorityNames.map((name, index) => (
+                              <option key={name} value={index + 1}>{index + 1} · {name}</option>
+                            ))}
+                          </select>
+                          <p id="ntfy-priority-help" className="form-help" aria-live="polite">
+                            {(ntfyPriority ?? defaultPriority) === 5
+                              ? 'A prioridade máxima pode disparar alertas críticos no iPhone, mesmo no modo silencioso.'
+                              : 'A escolha vale para as próximas notificações deste usuário. O som também depende do celular.'}
+                          </p>
+                        </div>
+                      )}
                       <div className="form-group">
                         <label htmlFor="queue-ids" className="form-label">IDs das filas</label>
                         <input

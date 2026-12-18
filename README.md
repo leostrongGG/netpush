@@ -255,11 +255,7 @@ coincidir com a URL de assinatura do dispositivo.
 
 O serviço upstream recebe um pedido de consulta com o ID da notificação
 e o hash do endereço do tópico. O iPhone consulta o servidor da empresa
-para obter a prévia com suas credenciais de leitura. O Netpush publica
-com prioridade alta (4) por padrão. Para ajustar o comportamento
-dos alertas, defina `NTFY_PRIORITY` no `.env` (3 = normal, 4 = alta,
-5 = máxima) e recrie o backend com
-`docker compose up -d --no-deps --build netpush`. A prioridade máxima
+para obter a prévia com suas credenciais de leitura. A prioridade máxima (5)
 pode disparar alertas críticos no iOS. Consulte a documentação oficial do ntfy sobre
 [notificações instantâneas no iOS](https://docs.ntfy.sh/config/#ios-instant-notifications).
 
@@ -311,8 +307,25 @@ tem responsável. Em atendimento, a fila também é aplicada, e o destinatário
 precisa ser administrador ou responsável pelo ticket. A lista é cadastrada
 manualmente por empresa no Netpush.
 
+### Prioridade do tópico por usuário
+
+No painel da empresa, selecione o usuário e abra **Preferências de notificação**.
+Escolha **Prioridade do tópico** e clique em **Salvar preferências**.
+O Netpush passa a enviar essa [prioridade](https://docs.ntfy.sh/publish/#message-priority)
+nas próximas mensagens de tickets em espera e em atendimento, tanto no ntfy local
+quanto no externo. A preferência acompanha o usuário ao trocar de tópico.
+Não é preciso refazer a assinatura no celular.
+
+**Padrão da instalação** segue `NTFY_PRIORITY` no `.env` (4 se ausente ou
+inválido). Usuários novos e existentes começam com essa opção. Os níveis
+são 1 (mínima), 2 (baixa), 3 (normal), 4 (alta) e 5 (máxima).
+Para mudar apenas o padrão após a atualização, edite o `.env` e execute
+`docker compose up -d --no-deps netpush`. Escolhas individuais permanecem fixas.
+
 O endpoint `PUT /api/users/:userId/notification-preferences` recebe
-`{"queues":[2,5],"notifyPending":true,"notifyOpen":false}`. A API usa uma lista
+`{"queues":[2,5],"notifyPending":true,"notifyOpen":false,"ntfyPriority":3}`.
+Use `ntfyPriority: null` para restaurar o padrão ou omita o campo para manter
+a preferência salva em `users.ntfy_priority`. A API usa uma lista
 JSON e o PostgreSQL armazena os IDs na coluna existente `users.queues`
 (`INT[]`) e os estados em `notify_pending` e `notify_open`.
 

@@ -443,7 +443,7 @@ function createConnection(account: ConnectionAccount, expectedCompany?: number, 
 
     if (company.managed ? !company.local_publisher : !company.ntfy_server_url) return;
     const users = await getUsersByCompany(company.id);
-    const destination = {
+    const publisher = {
       companyId: company.id,
       serverUrl: company.ntfy_server_url,
       managed: company.managed,
@@ -452,6 +452,7 @@ function createConnection(account: ConnectionAccount, expectedCompany?: number, 
     for (const u of users) {
       const topic = company.managed ? u.local_topic : userNtfyTopic(company.ntfy_topic, u);
       if (!topic) continue;
+      const destination = { ...publisher, topic, priority: u.ntfy_priority };
       const queues: number[] = u.queues ?? [];
       if (ticket.queueId == null) {
         if (!u.is_admin || !u.notify_without_queue) continue;
@@ -460,7 +461,7 @@ function createConnection(account: ConnectionAccount, expectedCompany?: number, 
       if (ticket.status === "pending") {
         if (!u.notify_pending) continue;
         await publishNtfy(
-          { ...destination, topic },
+          destination,
           `💬 Nova mensagem pendente · ${contactName}`,
           `Ticket #${ticket.id}${ticket.queueId ? ` · fila ${ticket.queueId}` : ""}: ${bodyPreview}`,
           clickUrl
@@ -470,7 +471,7 @@ function createConnection(account: ConnectionAccount, expectedCompany?: number, 
         const isResponsible = ticket.userId != null && u.ticketz_user_id === Number(ticket.userId);
         if (u.is_admin || isResponsible) {
           await publishNtfy(
-            { ...destination, topic },
+            destination,
             isResponsible && !u.is_admin
               ? `💬 Nova mensagem · seu ticket #${ticket.id}`
               : `💬 Nova mensagem · ${contactName} (#${ticket.id})`,
