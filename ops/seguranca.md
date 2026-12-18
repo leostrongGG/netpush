@@ -226,6 +226,139 @@ Referências oficiais do ntfy para [permissões e tokens](https://docs.ntfy.sh/c
 [publicação autenticada](https://docs.ntfy.sh/publish/#authentication) e
 [assinatura no celular](https://docs.ntfy.sh/subscribe/phone/).
 
+### Notificações instantâneas no iOS
+
+O app oficial do ntfy depende do caminho ntfy.sh, Firebase e APNs para
+receber sinais de novas notificações em segundo plano. Ative esse caminho
+no servidor ntfy responsável pelos tópicos da empresa. A publicação do
+Netpush já usa a prioridade máxima, `urgent` (5), no campo JSON
+`priority`. A entrega pelo iOS também depende da conexão e das preferências
+do aparelho. Os alertas críticos que ignoram o modo silencioso ou o Foco
+exigem autorização especial da Apple e comportamento compatível do app.
+Se a versão instalada oferecer a opção **Critical alerts for max priority**,
+ative-a nas configurações do ntfy ou do tópico para testar esse
+comportamento além das permissões do iOS.
+[Manual do ntfy](https://docs.ntfy.sh/config/#ios-instant-notifications) e
+[documentação da Apple](https://developer.apple.com/documentation/usernotifications/unauthorizationoptions/criticalalert).
+
+#### Configuração do servidor
+
+No ntfy gerenciado pelo Compose, o upstream oficial vem habilitado por
+padrão. No `.env` do Netpush, use a URL pública do serviço em `URL_NTFY`.
+O Compose a repassa ao ntfy como `NTFY_BASE_URL`. A URL deve usar HTTPS,
+sem caminho ou barra final, e ser igual ao servidor cadastrado no telefone.
+Se o serviço está rodando, aplique após atualizar o projeto com
+`docker compose up -d --no-deps ntfy`.
+
+No EasyPanel, abra o serviço ntfy da empresa e configure estas variáveis
+no ambiente do serviço. Substitua o domínio ilustrativo pelo domínio real.
+
+```dotenv
+NTFY_BASE_URL=https://ntfy.example.com
+NTFY_UPSTREAM_BASE_URL=https://ntfy.sh
+NTFY_AUTH_DEFAULT_ACCESS=deny-all
+NTFY_BEHIND_PROXY=true
+```
+
+O binário utiliza `NTFY_BASE_URL` ou a opção `base-url` do arquivo
+`server.yml`. Uma variável genérica `BASE_URL` só tem efeito se a
+plataforma a repassar para a configuração do ntfy. Preserve o banco,
+as contas, tokens e ACLs existentes e reaplique o serviço no EasyPanel.
+
+O upstream precisa de DNS e saída TCP 443 para `ntfy.sh`. Os clientes
+iOS também precisam alcançar o HTTPS público do servidor da empresa.
+`NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS` isenta visitantes de limites
+de requisições recebidas pelo ntfy local e não controla o firewall de saída.
+Evite ampliar essa lista para solucionar problemas de APNs.
+
+O encaminhamento ocorre para as publicações elegíveis do servidor,
+inclusive quando não há assinante iOS no tópico. Se ntfy.sh retornar
+HTTP 429, confira os limites da conta upstream. Só configure
+`NTFY_UPSTREAM_ACCESS_TOKEN` se for necessário autenticar no upstream, com
+um token emitido pelo próprio upstream. Guarde-o como segredo do servidor.
+Para desativar essa integração no Compose, defina explicitamente
+`NTFY_UPSTREAM_BASE_URL=` no `.env` e reaplique ntfy.
+
+#### Dados enviados ao upstream
+
+O código da versão 2.38.4 cria um POST de corpo vazio cujo caminho contém
+o SHA-256 de `base-url/tópico`. O cabeçalho `X-Poll-ID` identifica a
+notificação armazenada localmente. O servidor upstream recebe também
+informações usuais de rede, como o IP de origem, horário e versão do ntfy.
+O hash permite correlacionar publicações do mesmo tópico e pode ser
+calculado por quem souber ou adivinhar a URL completa. Preserve os tópicos
+aleatórios e as ACLs.
+
+O conteúdo das mensagens, títulos, anexos, links e credenciais locais de
+leitura ou publicação permanece no fluxo entre Netpush, ntfy próprio e
+cliente autorizado. Um token opcional emitido pelo upstream autentica
+somente o encaminhamento. O cache local permite ao app consultar a
+notificação quando receber o sinal. Evite desativar o cache.
+[Código de encaminhamento na versão 2.38.4](https://github.com/binwiederhier/ntfy/blob/v2.38.4/server/server.go).
+
+#### Validação e diagnóstico
+
+1. No Compose, confira a conectividade de dentro do serviço.
+
+   ```sh
+   docker compose exec -T ntfy printenv NTFY_BASE_URL NTFY_UPSTREAM_BASE_URL
+   docker compose exec -T ntfy wget -T 12 -q -O - https://ntfy.sh/v1/health
+   docker compose logs -f --since 5m ntfy
+   ```
+
+   No EasyPanel, execute o comando `wget` no terminal do próprio serviço
+   ntfy e acompanhe os logs desse serviço. A resposta de saúde deve indicar
+   `healthy: true`. Em caso de falha, confira DNS, certificados, proxy de
+   saída e regras de encaminhamento do Docker.
+
+2. Selecione um tópico de teste privado e preserve a ACL. No iPhone,
+   adicione o domínio HTTPS público e a conta de leitura com permissão
+   para o tópico. Refaça a assinatura se ela já existia. Habilite
+   notificações, banners e sons e deixe o app em segundo plano ou bloqueie
+   a tela. Evite encerrá-lo à força durante o primeiro teste.
+
+3. Em outro terminal, use uma conta de publicação autorizada no tópico.
+   Este exemplo solicita a senha de forma interativa. Use um tópico de
+   teste e uma mensagem fictícia.
+
+   ```bash
+   read -r -p "URL HTTPS do servidor ntfy: " NTFY_URL_TESTE
+   read -r -p "Tópico de teste: " NTFY_TOPICO_TESTE
+   read -r -p "Usuário publicador: " NTFY_USUARIO_TESTE
+   curl --fail-with-body --user "$NTFY_USUARIO_TESTE" \
+     -H 'Title: Teste iOS' -H 'Priority: 5' \
+     --data 'Notificacao de teste Netpush' \
+     -- "${NTFY_URL_TESTE%/}/${NTFY_TOPICO_TESTE}"
+   ```
+
+   Se a conta usa um token de publicação, forneça-o pelo cabeçalho
+   Authorization Bearer em terminal privado ou envie uma mensagem de
+   teste pelo fluxo Ticketz/Netpush. A resposta da publicação deve
+   indicar um evento `message` com prioridade 5. Verifique também que
+   o acesso anônimo ao endpoint de autorização do tópico retorna
+   401 ou 403.
+
+4. O iPhone deve receber um aviso em segundo plano e recuperar o texto
+   do servidor próprio. Se houver apenas o aviso genérico, confira o
+   HTTPS, a URL exata da assinatura, a conta de leitura e o cache.
+   Se o aviso não aparecer, confira também o modo Foco, o estado do app
+   e a conexão do telefone.
+
+5. Caso o log padrão não seja suficiente, use temporariamente
+   `NTFY_LOG_LEVEL=debug` e reaplique o ntfy. No Compose é possível executar
+   `NTFY_LOG_LEVEL=debug docker compose up -d --no-deps ntfy`.
+   Nos logs, procure `Publishing poll request` e
+   `Unable to publish poll request`. O primeiro indica uma tentativa,
+   e o segundo registra falha de encaminhamento, inclusive respostas
+   HTTP 429 do upstream. Volte ao nível `info` após o diagnóstico.
+   Proteja os logs detalhados, que podem conter identificadores de tópicos
+   e mensagens.
+
+O teste automatizado `python3 ops/testar_seguranca.py` usa um upstream
+simulado na rede interna, com dados fictícios. Ele verifica prioridade 5,
+cache acessível pelo leitor autorizado, corpo vazio do poll request, hash
+do tópico, ID e ausência de credenciais locais no encaminhamento.
+
 ## Migração do PostgreSQL
 
 Em uma instalação nova, o Compose inicializa `netpush_db` e `ntfy_db` no

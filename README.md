@@ -246,6 +246,25 @@ Para migrar uma empresa existente, selecione cada destinatário, clique em
 estiverem prontas, clique em **Ativar ntfy local**. Para voltar, use
 **Usar servidor externo** e confira as assinaturas externas.
 
+### Notificações no iOS
+
+O ntfy gerenciado usa `NTFY_UPSTREAM_BASE_URL=https://ntfy.sh` por padrão
+para ativar as notificações em segundo plano no app oficial do iPhone.
+`URL_NTFY` determina a URL pública usada como `NTFY_BASE_URL`, que deve
+coincidir com a URL de assinatura do dispositivo.
+
+O serviço upstream recebe um pedido de consulta com o ID da notificação
+e o hash do endereço do tópico. O iPhone consulta o servidor da empresa
+para obter a prévia com suas credenciais de leitura. O Netpush já publica
+com prioridade máxima (5). Consulte a documentação oficial do ntfy sobre
+[notificações instantâneas no iOS](https://docs.ntfy.sh/config/#ios-instant-notifications).
+
+Se a empresa usa um ntfy externo, configure o upstream no próprio servidor
+ntfy (inclusive em instalações pelo EasyPanel). No Netpush gerenciado,
+deixe explicitamente `NTFY_UPSTREAM_BASE_URL=` no `.env` para desativar
+esse encaminhamento quando desejado. Veja as instruções de atualização,
+segurança e teste no [guia de operação segura](ops/seguranca.md#notificações-instantâneas-no-ios).
+
 ### Servidor externo
 
 Entre no Netpush com e-mail e senha e salve a URL base HTTPS do servidor

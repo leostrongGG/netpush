@@ -15,7 +15,8 @@ for name in ["DB_PASSWORD", "POSTGRES_ADMIN_PASSWORD", "NTFY_ENCRYPTION_KEY", "P
 env.update(NETPUSH_DB="netpush_db", URL_NTFY="https://ntfy.example.test", NTFY_HOST="ntfy.example.test",
            NETPUSH_HOST="panel.example.test", TICKETZ_EMAIL="socket@example.test", TICKETZ_URL="http://backend:3000",
            TICKETZ_FRONTEND_URL="https://ticketz.example.test", SUPERADMIN_EMAIL="admin@example.test",
-           ENV_TOPICO_PREFIXO="netsapp", NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS="")
+           ENV_TOPICO_PREFIXO="netsapp", NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS="",
+           NTFY_UPSTREAM_BASE_URL="http://upstream:8080", NTFY_UPSTREAM_ACCESS_TOKEN="", NTFY_LOG_LEVEL="info")
 base = ["docker", "compose", "--env-file", "/dev/null"]
 config = json.loads(subprocess.check_output(base + ["-f", "docker-compose.yml", "config", "--format", "json"],
                                             cwd=root, env=env))
@@ -36,6 +37,32 @@ pg["tmpfs"] = ["/var/lib/postgresql/data"]
 pg["networks"] = {"default": {"aliases": ["netpush-postgres"]}}
 # O teste inicia a API diretamente. Nenhuma conexão com Ticketz ou sessão real.
 services["netpush"]["command"] = ["node", "-e", "setInterval(()=>{},60000)"]
+# Simula o ntfy.sh na rede interna para inspecionar o POST real do ntfy.
+# As credenciais e mensagens são fictícias e não saem da rede de teste.
+upstream = """
+let record = null;
+require('node:http').createServer(async (req, res) => {
+  if (req.method === 'POST') {
+    let body = '';
+    for await (const chunk of req) body += chunk.toString();
+    record = { path: req.url, headers: req.headers, body };
+  }
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(record));
+}).listen(8080, '0.0.0.0');
+"""
+services["upstream"] = {
+    "image": services["netpush"]["image"],
+    "command": ["node", "-e", upstream],
+    "read_only": True,
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "healthcheck": {
+        "test": ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>{if(!r.ok)process.exit(1)})"],
+        "interval": "1s", "timeout": "3s", "retries": 10
+    }
+}
+services["ntfy"]["depends_on"]["upstream"] = {"condition": "service_healthy"}
 spec = {"services": services, "networks": {"default": {"internal": True}}}
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "compose.json"

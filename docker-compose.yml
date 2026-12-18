@@ -84,7 +84,12 @@ services:
     environment:
       NTFY_DATABASE_URL: &ntfy_db postgres://ntfy_app:${NTFY_DB_PASSWORD}@netpush-postgres:5432/ntfy_db?sslmode=disable
       NTFY_AUTH_DEFAULT_ACCESS: deny-all
-      NTFY_BASE_URL: ${URL_NTFY}
+      NTFY_BASE_URL: ${URL_NTFY:?Defina a URL HTTPS pública do ntfy}
+      # O app oficial iOS usa o upstream para acordar o telefone via APNs.
+      # O valor vazio desativa o encaminhamento em instalações que não usam iOS.
+      NTFY_UPSTREAM_BASE_URL: ${NTFY_UPSTREAM_BASE_URL-https://ntfy.sh}
+      NTFY_UPSTREAM_ACCESS_TOKEN: ${NTFY_UPSTREAM_ACCESS_TOKEN:-}
+      NTFY_LOG_LEVEL: ${NTFY_LOG_LEVEL:-info}
       NTFY_BEHIND_PROXY: "true"
       NTFY_ENABLE_LOGIN: "true"
       NTFY_ENABLE_SIGNUP: "false"

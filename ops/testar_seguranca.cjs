@@ -1,6 +1,6 @@
 // Executado somente por testar_seguranca.py, sem DNS externo ou volumes de produção.
 const assert = require('node:assert/strict')
-const { randomUUID } = require('node:crypto')
+const { randomUUID, createHash } = require('node:crypto')
 const { once } = require('node:events')
 const express = require('express')
 const db = require('./dist/db')
@@ -114,7 +114,23 @@ async function main() {
   assert.ok([401,403].includes((await read(b.local)).status))
   const response = await read(a.local)
   assert.equal(response.status, 200)
-  assert.ok((await response.text()).includes('Somente dados fictícios'))
+  const messages = (await response.text()).trim().split('\n').map(line => JSON.parse(line))
+  const published = messages.find(message => message.event === 'message')
+  assert.equal(published?.message, 'Somente dados fictícios')
+  assert.equal(published.priority, 5)
+  let poll = null
+  for (let attempt = 0; attempt < 30 && !poll; attempt++) {
+    poll = await (await fetch('http://upstream:8080/', {signal: AbortSignal.timeout(3000)})).json()
+    if (!poll) await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  assert.ok(poll)
+  const topicHash = createHash('sha256').update(process.env.URL_NTFY + '/' + topic).digest('hex')
+  assert.equal(poll.path, '/' + topicHash)
+  assert.equal(poll.body, '')
+  assert.equal(poll.headers['x-poll-id'], published.id)
+  assert.equal(poll.headers.authorization, undefined)
+  assert.equal(poll.headers.cookie, undefined)
+  console.log('Prioridade 5, cache autorizado e poll request sem conteúdo ou credencial local confirmados.')
   const rotated = await api(local, admin, {action:'rotate', previous:topic})
   assert.notEqual(rotated.topic, topic)
   assert.ok([401,403].includes((await read(a.local)).status))
