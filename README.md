@@ -255,8 +255,12 @@ coincidir com a URL de assinatura do dispositivo.
 
 O serviço upstream recebe um pedido de consulta com o ID da notificação
 e o hash do endereço do tópico. O iPhone consulta o servidor da empresa
-para obter a prévia com suas credenciais de leitura. O Netpush já publica
-com prioridade máxima (5). Consulte a documentação oficial do ntfy sobre
+para obter a prévia com suas credenciais de leitura. O Netpush publica
+com prioridade alta (4) por padrão. Para ajustar o comportamento
+dos alertas, defina `NTFY_PRIORITY` no `.env` (3 = normal, 4 = alta,
+5 = máxima) e recrie o backend com
+`docker compose up -d --no-deps --build netpush`. A prioridade máxima
+pode disparar alertas críticos no iOS. Consulte a documentação oficial do ntfy sobre
 [notificações instantâneas no iOS](https://docs.ntfy.sh/config/#ios-instant-notifications).
 
 Se a empresa usa um ntfy externo, configure o upstream no próprio servidor

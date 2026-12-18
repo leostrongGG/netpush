@@ -231,15 +231,26 @@ Referências oficiais do ntfy para [permissões e tokens](https://docs.ntfy.sh/c
 O app oficial do ntfy depende do caminho ntfy.sh, Firebase e APNs para
 receber sinais de novas notificações em segundo plano. Ative esse caminho
 no servidor ntfy responsável pelos tópicos da empresa. A publicação do
-Netpush já usa a prioridade máxima, `urgent` (5), no campo JSON
+Netpush usa a prioridade alta (4) por padrão no campo JSON
 `priority`. A entrega pelo iOS também depende da conexão e das preferências
 do aparelho. Os alertas críticos que ignoram o modo silencioso ou o Foco
 exigem autorização especial da Apple e comportamento compatível do app.
 Se a versão instalada oferecer a opção **Critical alerts for max priority**,
-ative-a nas configurações do ntfy ou do tópico para testar esse
-comportamento além das permissões do iOS.
+o usuário pode ajustar esse comportamento nas configurações do ntfy ou
+do tópico quando recebe mensagens de prioridade 5.
 [Manual do ntfy](https://docs.ntfy.sh/config/#ios-instant-notifications) e
 [documentação da Apple](https://developer.apple.com/documentation/usernotifications/unauthorizationoptions/criticalalert).
+
+Para alterar a prioridade global das novas notificações, configure
+`NTFY_PRIORITY` no `.env` do Netpush. Aceita números de 1 a 5 e os
+nomes `min`, `low`, `default`, `high`, `max` e `urgent`.
+O valor vazio ou inválido usa 4. Para alertas sonoros convencionais,
+experimente 3. A prioridade 4 é alta e 5 é a máxima, que pode gerar
+alertas críticos no iOS. O comportamento do som depende do app e
+das configurações do aparelho. Recrie apenas o backend para aplicar a
+alteração com `docker compose up -d --no-deps --build netpush`.
+O ntfy continua enviando pedidos de consulta ao upstream para publicações
+de qualquer prioridade. [Prioridades do ntfy](https://docs.ntfy.sh/publish/#message-priority).
 
 #### Configuração do servidor
 
@@ -326,7 +337,7 @@ notificação quando receber o sinal. Evite desativar o cache.
    read -r -p "Tópico de teste: " NTFY_TOPICO_TESTE
    read -r -p "Usuário publicador: " NTFY_USUARIO_TESTE
    curl --fail-with-body --user "$NTFY_USUARIO_TESTE" \
-     -H 'Title: Teste iOS' -H 'Priority: 5' \
+     -H 'Title: Teste iOS' -H 'Priority: 4' \
      --data 'Notificacao de teste Netpush' \
      -- "${NTFY_URL_TESTE%/}/${NTFY_TOPICO_TESTE}"
    ```
@@ -334,7 +345,7 @@ notificação quando receber o sinal. Evite desativar o cache.
    Se a conta usa um token de publicação, forneça-o pelo cabeçalho
    Authorization Bearer em terminal privado ou envie uma mensagem de
    teste pelo fluxo Ticketz/Netpush. A resposta da publicação deve
-   indicar um evento `message` com prioridade 5. Verifique também que
+   indicar um evento `message` com prioridade 4 nesse exemplo. Verifique também que
    o acesso anônimo ao endpoint de autorização do tópico retorna
    401 ou 403.
 
@@ -355,7 +366,8 @@ notificação quando receber o sinal. Evite desativar o cache.
    e mensagens.
 
 O teste automatizado `python3 ops/testar_seguranca.py` usa um upstream
-simulado na rede interna, com dados fictícios. Ele verifica prioridade 5,
+simulado na rede interna, com dados fictícios. Ele verifica as prioridades
+configuráveis 3, 4 e 5,
 cache acessível pelo leitor autorizado, corpo vazio do poll request, hash
 do tópico, ID e ausência de credenciais locais no encaminhamento.
 

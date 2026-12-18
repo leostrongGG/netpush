@@ -24,7 +24,7 @@ services:
       DB_NAME: ${NETPUSH_DB:-netpush_db}
       DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
       NTFY_ENCRYPTION_KEY: ${NTFY_ENCRYPTION_KEY:?Defina NTFY_ENCRYPTION_KEY}
-      NTFY_PRIORITY: urgent
+      NTFY_PRIORITY: ${NTFY_PRIORITY:-4}
       URL_NTFY: ${URL_NTFY:?Execute python3 ops/configurar.py}
       ENV_TOPICO_PREFIXO: ${ENV_TOPICO_PREFIXO:-netsapp}
       PROVISION_KEY: ${PROVISION_KEY:?Execute python3 ops/configurar.py}

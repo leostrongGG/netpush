@@ -9,6 +9,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 project = "npcheck" + secrets.token_hex(6)
 env = dict(os.environ)
+# Verifica a prioridade padrão do Compose, independentemente do ambiente do operador.
+env.pop("NTFY_PRIORITY", None)
 for name in ["DB_PASSWORD", "POSTGRES_ADMIN_PASSWORD", "NTFY_ENCRYPTION_KEY", "PROVISION_KEY",
              "NTFY_DB_PASSWORD", "JWT_SECRET", "TICKETZ_PASSWORD", "SUPERADMIN_PASSWORD"]:
     env[name] = secrets.token_hex(32)

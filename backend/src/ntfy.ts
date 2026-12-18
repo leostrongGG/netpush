@@ -98,7 +98,9 @@ export function userNtfyTopic(companyTopic: string, user: {
   return user.ntfy_topic || `${companyTopic}-u${user.id}-${user.ntfy_token || user.id}`;
 }
 
-const priorities: Record<string, number> = { min: 1, low: 2, default: 3, high: 4, max: 5, urgent: 5 };
+const priorities = new Map<string, number>([
+  ["min", 1], ["low", 2], ["default", 3], ["high", 4], ["max", 5], ["urgent", 5]
+]);
 
 export async function publishNtfy(
   destination: { managed?: boolean; companyId: number; serverUrl: string | null; topic: string; sealedToken: string | null },
@@ -109,8 +111,8 @@ export async function publishNtfy(
   if (destination.managed && !destination.sealedToken) return false;
   const base = destination.managed ? internalNtfy : destination.serverUrl && configuredNtfyServer(destination.serverUrl);
   if (!base || !validTopic(destination.topic)) return false;
-  const setting = (process.env.NTFY_PRIORITY || "urgent").toLowerCase();
-  const priority = /^[1-5]$/.test(setting) ? Number(setting) : priorities[setting] ?? 5;
+  const setting = (process.env.NTFY_PRIORITY || "4").trim().toLowerCase();
+  const priority = /^[1-5]$/.test(setting) ? Number(setting) : priorities.get(setting) ?? 4;
   try {
     const headers: Record<string, string> = {};
     if (destination.sealedToken != null) {

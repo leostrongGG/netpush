@@ -117,7 +117,7 @@ async function main() {
   const messages = (await response.text()).trim().split('\n').map(line => JSON.parse(line))
   const published = messages.find(message => message.event === 'message')
   assert.equal(published?.message, 'Somente dados fictícios')
-  assert.equal(published.priority, 5)
+  assert.equal(published.priority, 4)
   let poll = null
   for (let attempt = 0; attempt < 30 && !poll; attempt++) {
     poll = await (await fetch('http://upstream:8080/', {signal: AbortSignal.timeout(3000)})).json()
@@ -130,7 +130,16 @@ async function main() {
   assert.equal(poll.headers['x-poll-id'], published.id)
   assert.equal(poll.headers.authorization, undefined)
   assert.equal(poll.headers.cookie, undefined)
-  console.log('Prioridade 5, cache autorizado e poll request sem conteúdo ou credencial local confirmados.')
+  console.log('Prioridade 4, cache autorizado e poll request sem conteúdo ou credencial local confirmados.')
+  for (const [setting, priority] of [['3', 3], ['urgent', 5]]) {
+    process.env.NTFY_PRIORITY = setting
+    const message = 'Teste de prioridade ' + setting
+    assert.ok(await ntfy.publishNtfy(dst, 'Teste isolado', message))
+    const cached = (await (await read(a.local)).text()).trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(cached.find(item => item.message === message)?.priority, priority)
+  }
+  process.env.NTFY_PRIORITY = '4'
+  console.log('Prioridades normal e máxima configuradas pelo ambiente confirmadas.')
   const rotated = await api(local, admin, {action:'rotate', previous:topic})
   assert.notEqual(rotated.topic, topic)
   assert.ok([401,403].includes((await read(a.local)).status))
